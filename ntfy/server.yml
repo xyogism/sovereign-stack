@@ -1,0 +1,17 @@
+# ntfy server config: private by default.
+base-url: "https://ntfy.example.com"
+listen-http: ":80"
+behind-proxy: true
+
+cache-file: "/var/cache/ntfy/cache.db"
+auth-file: "/var/lib/ntfy/user.db"
+
+# Nobody can read or write a topic unless you grant it explicitly.
+auth-default-access: "deny-all"
+
+# Mobile push on iOS needs the upstream relay (only a hash of the topic is forwarded):
+# upstream-base-url: "https://ntfy.sh"
+
+attachment-cache-dir: "/var/cache/ntfy/attachments"
+attachment-total-size-limit: "1G"
+attachment-file-size-limit: "20M"

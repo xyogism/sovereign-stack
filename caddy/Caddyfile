@@ -1,0 +1,44 @@
+# Caddyfile for the sovereign stack. Every hostname uses example.com: replace it everywhere
+# (or switch to env substitution). Caddy gets and renews HTTPS certificates automatically.
+
+{
+	email admin@example.com
+}
+
+# --- Public: Headscale control server (clients must reach it before they join the tailnet) ----
+hs.example.com {
+	reverse_proxy headscale:8080
+}
+
+# --- Public: identity provider --------------------------------------------------------------
+auth.example.com {
+	reverse_proxy authentik-server:9000
+}
+
+# --- Public: push notification server (phones and agents publish here) -----------------------
+# ntfy has its own auth (deny-all by default, see ntfy/server.yml), so no SSO in front of it.
+ntfy.example.com {
+	reverse_proxy ntfy:80
+}
+
+# --- Public: BTCPay Server (customers pay here), only if you run compose.btcpay.yml ---------
+pay.example.com {
+	reverse_proxy btcpayserver:49392
+}
+
+# --- Private: files, behind Authentik single sign-on ----------------------------------------
+# forward_auth asks Authentik whether the visitor is logged in, and redirects to login if not.
+# Requires a "Proxy" provider + an Embedded Outpost in Authentik (see docs/authentik-sso.md).
+files.example.com {
+	route {
+		reverse_proxy /outpost.goauthentik.io/* authentik-server:9000
+
+		forward_auth authentik-server:9000 {
+			uri /outpost.goauthentik.io/auth/caddy
+			copy_headers X-Authentik-Username X-Authentik-Groups X-Authentik-Email X-Authentik-Name X-Authentik-Uid X-Authentik-Jwt X-Authentik-Meta-Jwks X-Authentik-Meta-Outpost X-Authentik-Meta-Provider X-Authentik-Meta-App X-Authentik-Meta-Version
+			trusted_proxies private_ranges
+		}
+
+		reverse_proxy filebrowser:80
+	}
+}

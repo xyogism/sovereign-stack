@@ -1,0 +1,66 @@
+# BTCPay Server + NBXplorer against a Bitcoin Core node you already run on the host.
+# Reference setup: for the fully managed route see https://github.com/btcpayserver/btcpayserver-docker
+#
+#   docker compose -f compose.yml -f compose.btcpay.yml up -d
+#
+# Your bitcoin.conf needs RPC enabled for the docker bridge and txindex is NOT required for NBXplorer.
+# Example (adjust the rpcauth line; generate it with Bitcoin Core's share/rpcauth/rpcauth.py):
+#   server=1
+#   rpcbind=0.0.0.0
+#   rpcallowip=172.16.0.0/12
+#   rpcauth=btcpay:<salt$hash>
+
+services:
+  btcpay-db:
+    image: docker.io/library/postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: btcpay
+      POSTGRES_PASSWORD: ${BTCPAY_DB_PASSWORD:?set in .env}
+      POSTGRES_DB: postgres
+    volumes:
+      - btcpay_db:/var/lib/postgresql/data
+    networks: [backend]
+
+  nbxplorer:
+    image: nicolasdorier/nbxplorer:${NBXPLORER_TAG:-2.6.24}
+    restart: unless-stopped
+    depends_on: [btcpay-db]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      NBXPLORER_NETWORK: mainnet
+      NBXPLORER_CHAINS: btc
+      NBXPLORER_BIND: 0.0.0.0:32838
+      NBXPLORER_NOAUTH: "1"            # only reachable on the private docker network
+      NBXPLORER_POSTGRES: User ID=btcpay;Password=${BTCPAY_DB_PASSWORD};Host=btcpay-db;Port=5432;Database=nbxplorer
+      NBXPLORER_AUTOMIGRATE: "1"
+      NBXPLORER_NOMIGRATEEVTS: "1"
+      NBXPLORER_BTCRPCURL: http://host.docker.internal:8332/
+      NBXPLORER_BTCRPCUSER: ${BITCOIN_RPC_USER:-btcpay}
+      NBXPLORER_BTCRPCPASSWORD: ${BITCOIN_RPC_PASSWORD:?set in .env}
+      NBXPLORER_BTCNODEENDPOINT: host.docker.internal:8333
+    volumes:
+      - nbxplorer_data:/root/.nbxplorer
+    networks: [backend]
+
+  btcpayserver:
+    image: btcpayserver/btcpayserver:${BTCPAY_TAG:-2.4.7}
+    restart: unless-stopped
+    depends_on: [btcpay-db, nbxplorer]
+    environment:
+      BTCPAY_NETWORK: mainnet
+      BTCPAY_BIND: 0.0.0.0:49392
+      BTCPAY_CHAINS: btc
+      BTCPAY_BTCEXPLORERURL: http://nbxplorer:32838/
+      BTCPAY_POSTGRES: User ID=btcpay;Password=${BTCPAY_DB_PASSWORD};Host=btcpay-db;Port=5432;Database=btcpayserver
+      BTCPAY_PROTOCOL: https
+      BTCPAY_HOST: pay.${DOMAIN:-example.com}
+    volumes:
+      - btcpay_data:/datadir
+      - nbxplorer_data:/root/.nbxplorer:ro
+    networks: [backend]
+
+volumes:
+  btcpay_db:
+  btcpay_data:
+  nbxplorer_data:

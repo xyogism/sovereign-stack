@@ -1,0 +1,54 @@
+# Minimal Headscale config. Full reference: https://headscale.net/ (config-example.yaml in the repo).
+# TLS is terminated by Caddy, so Headscale listens on plain HTTP inside the docker network.
+
+server_url: https://hs.example.com
+listen_addr: 0.0.0.0:8080
+metrics_listen_addr: 127.0.0.1:9090
+grpc_listen_addr: 127.0.0.1:50443
+grpc_allow_insecure: false
+
+noise:
+  private_key_path: /var/lib/headscale/noise_private.key
+
+# Node addresses are allocated from Headscale's default prefixes (the CGNAT range Tailscale uses),
+# so nothing to set here. Override `prefixes:` only if that range clashes with your network.
+
+derp:
+  server:
+    enabled: false          # use Tailscale's public DERP relays (they only see encrypted traffic)
+  urls:
+    - https://controlplane.tailscale.com/derpmap/default
+  auto_update_enabled: true
+  update_frequency: 24h
+
+database:
+  type: sqlite
+  sqlite:
+    path: /var/lib/headscale/db.sqlite
+    write_ahead_log: true
+
+dns:
+  # MagicDNS: every node becomes reachable as <hostname>.<base_domain>, e.g. laptop.tailnet.example.com.
+  # base_domain must NOT be the same as, or a parent of, server_url's domain.
+  magic_dns: true
+  base_domain: tailnet.example.com
+  override_local_dns: true
+  nameservers:
+    global:
+      - 9.9.9.9
+      - 149.112.112.112
+  # Names you want to resolve to a tailnet node from every device:
+  extra_records: []
+  #  - name: "files.tailnet.example.com"
+  #    type: "A"
+  #    value: "<a tailnet address of your server>"
+
+unix_socket: /var/run/headscale/headscale.sock
+unix_socket_permission: "0770"
+
+log:
+  level: info
+
+policy:
+  mode: file
+  path: ""   # point at an ACL policy file once you want per-node access rules
