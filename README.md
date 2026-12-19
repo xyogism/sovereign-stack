@@ -1,10 +1,29 @@
 # sovereign-stack
 
-A sanitized, working reference for a **self-hosted, sovereign VPS stack**: your own tailnet, your own login, your own push notifications, your own Bitcoin payments, and your own files, behind one reverse proxy with automatic HTTPS. Every domain here is `example.com`; every secret is a placeholder.
+Operated-system case study for a **self-hosted Bitcoin, infrastructure, and operations stack**: own tailnet, own login, own push notifications, own Bitcoin node and payments, own files, behind reverse proxies with automatic HTTPS. Every domain in this repository is `example.com`. Every secret is a placeholder.
 
-I run this pattern for my own infrastructure and for the AI agents that work on it. It is here so that the next person does not have to rediscover the sharp edges.
+This is the live pattern I operate. Companion repositories hold the mining and monitoring pieces:
+
+- [solo-mining-stack](https://github.com/xyogism/solo-mining-stack): archival `bitcoind`, LAN-only `ckpool`, miner on the LAN
+- [aegis-status](https://github.com/xyogism/aegis-status): read-only status dashboard (no sudo, no control surface)
 
 *Built with Grok: the configs and docs were drafted with Grok-powered agents and checked against upstream docs.*
+
+## What runs in production
+
+Live production is split across two machines plus offline media.
+
+| plane | host | what runs |
+|---|---|---|
+| Public edge | `edge-vps` | Headscale control server, Caddy reverse proxy and auth edge (TLS, `forward_auth`) |
+| Private mesh | Headscale / WireGuard | Tailnet between operator devices, `edge-vps`, and `primary-host` |
+| Primary host | `primary-host` | Archival `bitcoind`, `electrs`, LAN-only `ckpool`, Caddy, Authentik, Dockerized apps (ntfy, filebrowser, optional BTCPay), read-only monitoring |
+| LAN | miners | Stratum to `ckpool` on `primary-host` only |
+| Offline | USB media | `age`-encrypted secrets, keys, recovery docs, compressed DB dumps, `SHA256SUMS` |
+
+The compose files in this repository are the sanitized, inspectable reference for the control-plane services (Caddy, Headscale, Authentik, ntfy, filebrowser, optional BTCPay). Production uses the same services and the same trust split; private values stay off-repo. Mining configs live in [solo-mining-stack](https://github.com/xyogism/solo-mining-stack). Monitoring lives in [aegis-status](https://github.com/xyogism/aegis-status).
+
+**Encryption and authentication, stated precisely:** backups and secrets are `age`-encrypted. Interactive login uses FIDO2 / hardware keys (Authentik and SSH). The primary host intentionally uses an **unencrypted ext4 root disk** so it boots unattended after power loss, with systemd user lingering enabled. There is no full-disk encryption on that root volume.
 
 ```
                  Internet
@@ -16,6 +35,8 @@ I run this pattern for my own infrastructure and for the AI agents that work on 
                     |                  files.example.com  -> filebrowser, behind Authentik
           docker network "backend"
 ```
+
+The diagram above is the control-plane slice this repository ships. The full operated topology (edge VPS, mesh, primary host, LAN miners, offline backups) is in [docs/architecture.md](docs/architecture.md).
 
 | piece | role | files |
 |---|---|---|
@@ -42,17 +63,27 @@ Then follow the one-time setup: [docs/setup.md](docs/setup.md).
 
 ## Docs
 
+Bring-up and hardening (this repository):
+
 - [docs/setup.md](docs/setup.md): bring-up order, creating your first tailnet user and joining devices, ntfy users and tokens.
 - [docs/authentik-sso.md](docs/authentik-sso.md): the proxy provider and embedded outpost that `forward_auth` needs.
 - [docs/hardening.md](docs/hardening.md): what to lock down before you rely on it.
 
+Operated-system case study:
+
+- [docs/architecture.md](docs/architecture.md): system diagram, trust boundaries, network planes.
+- [docs/decisions/](docs/decisions/): architecture decision records.
+- [docs/runbooks/](docs/runbooks/): Symptom → Check → Fix → Verify → Prevent playbooks.
+- [docs/operations.md](docs/operations.md): `age`-encrypted backup and restore, remote VPS pulls, update cadence.
+- [docs/postmortems/](docs/postmortems/): blameless write-ups of sanitized ops incidents.
+
 ## Principles
 
 1. **Everything private by default.** ntfy denies all access until you grant it; admin apps sit behind SSO; internal services are never published to the host.
-2. **Own the control plane.** Headscale instead of a hosted coordination server; your own node behind BTCPay.
+2. **Own the control plane.** Headscale instead of a hosted coordination server; your own node behind BTCPay, `electrs`, and `ckpool`.
 3. **Boring, pinned, inspectable.** Plain compose files, pinned image tags, no magic scripts.
-
-These configs were checked for syntax but not deployed as-is from this repo. Treat them as a reference and read upstream docs for each project before you expose anything.
+4. **Monitoring cannot change the system.** Read-only dashboards stay off the privileged operations path.
+5. **Unattended recovery after power loss.** Unencrypted ext4 root, user lingering, documented boot order.
 
 ## License
 
